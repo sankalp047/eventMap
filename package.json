@@ -1,0 +1,8 @@
+{
+  "name": "masti-seating-map",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive event seating map with shared saving behind an access code",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

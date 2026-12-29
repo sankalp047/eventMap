@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masti 2027 seating map</title>
+<meta name="claude:search" content="Interactive seating map for an event hall with 52 round tables of 10 seats, a dance floor, stage, buffets and bar. Click a table to name it, recolor it, mark it sold or available and add guest names; search guests, filter tables, zoom, and download the map as a PNG image or the guest list as CSV. Also called a floor plan, table chart or seating chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Layout: slim header + tools on top, floor plan on white "paper" left, table editor right. */
+  --bg:#F3F0F7; --surface:#FFFFFF; --ink:#1D1626; --muted:#685E77; --line:#DAD3E4;
+  --accent:#8A1C5B; --accent-ink:#FFFFFF; --ok:#17804A; --warn:#B4231F;
+  --paper:#FFFFFF;
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",sans-serif;
+  --body:"Instrument Sans","Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15111B; --surface:#211A2A; --ink:#F0EBF6; --muted:#A99FB8; --line:#3A3048;
+    --accent:#EE7DB8; --accent-ink:#1D1626; --ok:#52C48E; --warn:#FF8A80; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15111B; --surface:#211A2A; --ink:#F0EBF6; --muted:#A99FB8; --line:#3A3048;
+  --accent:#EE7DB8; --accent-ink:#1D1626; --ok:#52C48E; --warn:#FF8A80; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 14px/1.45 var(--body)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{max-width:1560px;margin:0 auto;padding:18px 20px 28px;display:flex;flex-direction:column;gap:14px}
+
+.head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:flex-end;justify-content:space-between}
+.head-main{flex:1 1 360px;min-width:0}
+#eventTitle{width:100%;border:1px solid transparent;border-radius:8px;background:transparent;padding:2px 6px;margin-left:-6px;
+  font:800 clamp(22px,2.6vw,32px)/1.15 var(--display);letter-spacing:-.01em}
+#eventTitle:hover{border-color:var(--line)}
+.sub{color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:2px}
+#saveState{font-weight:500}
+#saveState.bad{color:var(--warn)}
+.stats{display:flex;flex-wrap:wrap;gap:8px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 12px;min-width:104px}
+.stat b{display:block;font:800 19px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.stat span{font-size:11.5px;color:var(--muted)}
+
+.tools{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.tools .grow{flex:1 1 20px}
+#search{flex:0 1 250px;min-width:150px;padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip,.btn{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:7px 11px;font-weight:500;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:hover,.chip:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.check{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+#matchNote{color:var(--muted);font-size:13px}
+#paintBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface);border:1px dashed var(--accent);border-radius:10px;padding:8px 12px}
+#paintBar[hidden]{display:none}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.stage{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#map{display:block;width:100%;height:auto;aspect-ratio:1200/640;user-select:none;-webkit-user-select:none}
+#map.zoomed{cursor:grab;touch-action:none}
+#map.panning{cursor:grabbing}
+#map .tbl{cursor:pointer;outline:none}
+#map .tbl:hover .disc,#map .tbl:focus-visible .disc{filter:brightness(1.08);stroke-width:2.6}
+#map.paint .tbl{cursor:crosshair}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:4px}
+.zoom button{width:32px;height:32px;border-radius:8px;border:1px solid #cfc8da;background:#fff;color:#1d1626;font-weight:600}
+.zoom button.wide{width:auto;padding:0 10px}
+#tip{position:absolute;pointer-events:none;z-index:3;max-width:230px;background:#1D1626;color:#fff;border-radius:9px;padding:8px 11px;font-size:12.5px;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#tip[hidden]{display:none}
+#tip b{display:block;font-size:13px}
+#tip i{font-style:normal;opacity:.75}
+#tip ol{margin:4px 0 0;padding-left:18px}
+.avail{color:var(--muted);font-size:12.5px;margin:8px 2px 0}
+
+.side{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.side h2{font:800 20px/1.1 var(--display);margin:0}
+.side h3{font:600 12px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.side-top{display:flex;align-items:center;gap:8px}
+.side-top .grow{flex:1}
+.pill{font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 9px;border:1px solid var(--line)}
+.icon{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:transparent;font-weight:600}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.field input[type=text],.field input[type=number],textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.row{display:flex;gap:10px}
+.row>*{flex:1;min-width:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--bg);padding:7px 4px;font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.swatches{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sw{width:26px;height:26px;border-radius:50%;border:1px solid rgba(0,0,0,.35);padding:0}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent)}
+.sw.reset{width:auto;border-radius:99px;padding:0 10px;background:var(--bg);border-color:var(--line);font-size:12px}
+input[type=color]{width:34px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
+.guests{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.guest{display:flex;align-items:center;gap:5px}
+.guest span{width:16px;text-align:right;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.guest input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+textarea{resize:vertical;min-height:54px}
+.actions{display:flex;flex-wrap:wrap;gap:6px}
+.btn.small{padding:5px 9px;font-size:12.5px}
+.legend{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.legend li{display:flex;gap:8px;align-items:center}
+.legend .dot{width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.4);flex:none}
+.legend small{color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
+.hint{color:var(--muted);margin:0}
+fieldset{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:12px}
+fieldset:disabled{opacity:.55}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1D1626;color:#fff;padding:9px 16px;border-radius:10px;font-size:13.5px;z-index:9;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90vw}
+#toast[hidden]{display:none}
+@media (max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:no-preference){.chip,.btn,.sw{transition:border-color .12s,background .12s}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="head">
+    <div class="head-main">
+      <input id="eventTitle" type="text" maxlength="80" aria-label="Event title" value="Masti 2027 — Frisco Hall Seating Map">
+      <div class="sub"><span>Gold VIP 1-19 · Silver 20-36 · Dark Blue 37-52 · 10 seats per table</span><span id="saveState">Loading saved map…</span></div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <div class="tools">
+    <input id="search" type="search" placeholder="Find a guest, table name or number" aria-label="Find a guest, table name or number">
+    <div class="chips" id="chips" role="group" aria-label="Show tables">
+      <button class="chip" data-f="all" aria-pressed="true">All</button>
+      <button class="chip" data-f="available" aria-pressed="false">Available</button>
+      <button class="chip" data-f="sold" aria-pressed="false">Sold</button>
+      <button class="chip" data-f="open" aria-pressed="false">Sold with empty seats</button>
+    </div>
+    <span id="matchNote"></span>
+    <span class="grow"></span>
+    <button class="btn" id="paintBtn" aria-pressed="false">Paint tables</button>
+    <label class="check"><input type="checkbox" id="withList" checked> Add guest list to image</label>
+    <button class="btn primary" id="dlPng">Download image</button>
+    <button class="btn" id="dlCsv">Guest list CSV</button>
+  </div>
+  <div id="paintBar" hidden>
+    <strong>Paint:</strong> <span>pick a color, then click tables.</span>
+    <div class="swatches" id="paintSw"></div>
+    <input type="color" id="paintCustom" value="#8a1c5b" aria-label="Custom paint color">
+    <button class="btn small" id="paintDone">Done</button>
+  </div>
+
+  <div class="main">
+    <div>
+      <div class="stage" id="stage">
+        <svg id="map" viewBox="0 0 1200 640" role="group" aria-label="Seating map"></svg>
+        <div id="tip" hidden></div>
+        <div class="zoom">
+          <button id="zOut" aria-label="Zoom out">−</button>
+          <button id="zIn" aria-label="Zoom in">+</button>
+          <button id="zReset" class="wide">Fit</button>
+        </div>
+      </div>
+      <p class="avail" id="availLine"></p>
+    </div>
+
+    <aside class="side" id="side">
+      <div id="emptyPanel">
+        <h2>Pick a table</h2>
+        <p class="hint" style="margin:6px 0 14px">Click any table on the map to name it, change its color, mark it sold or available, and add up to 10 guests. Dots around a table fill in as seats are taken.</p>
+        <h3>Sections</h3>
+        <ul class="legend" id="legend"></ul>
+        <p class="hint" style="margin-top:12px;font-size:12.5px">Green outline means the table is still available. Hold Ctrl or ⌘ and scroll to zoom; drag to move when zoomed in.</p>
+      </div>
+      <div id="tablePanel" hidden>
+        <div class="side-top">
+          <h2 id="pTitle">Table</h2><span class="pill" id="pTier"></span><span class="grow"></span>
+          <button class="icon" id="prevT" aria-label="Previous table">‹</button>
+          <button class="icon" id="nextT" aria-label="Next table">›</button>
+          <button class="icon" id="closeT" aria-label="Close table">×</button>
+        </div>
+        <fieldset id="fields" disabled>
+          <div class="field"><label for="tName">Table name</label><input type="text" id="tName" maxlength="40" placeholder="e.g. Sharma family"></div>
+          <div class="row">
+            <div class="field"><label>Status</label>
+              <div class="seg"><button type="button" id="stSold" aria-pressed="false">Sold</button><button type="button" id="stAvail" aria-pressed="false">Available</button></div>
+            </div>
+            <div class="field"><label for="tPrice">Price ($)</label><input type="number" id="tPrice" min="0" max="100000" step="50"></div>
+          </div>
+          <div class="field"><label>Color</label>
+            <div class="swatches" id="tSw"></div>
+            <div class="swatches" style="margin-top:7px"><input type="color" id="tColor" aria-label="Custom table color"><span class="hint" style="font-size:12.5px">Custom color</span></div>
+          </div>
+          <div>
+            <h3 id="gHead">Guests</h3>
+            <div class="guests" id="guests"></div>
+          </div>
+          <div class="field"><label for="tPaste">Paste names (one per line or comma separated)</label>
+            <textarea id="tPaste" placeholder="Asha Patel, Ravi Patel…"></textarea>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn small" id="addPaste">Add to empty seats</button>
+            <button type="button" class="btn small" id="clearGuests">Clear guests</button>
+            <button type="button" class="btn small" id="resetT">Reset table</button>
+          </div>
+        </fieldset>
+      </div>
+    </aside>
+  </div>
+</div>
+<div id="toast" hidden role="status"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const INK = '#1D1626', SEATS = 10, W = 1200, H = 640;
+
+/* ---------- fixed layout (from the hall plan) ---------- */
+const TIERS = {
+  gold:   {label:'Gold VIP',  range:'1-19',  color:'#DDA60A', price:1000},
+  silver: {label:'Silver',    range:'20-36', color:'#C2C5CA', price:650},
+  blue:   {label:'Dark Blue', range:'37-52', color:'#1F4E86', price:650},
+};
+const tierOf = n => n <= 19 ? 'gold' : n <= 36 ? 'silver' : 'blue';
+const START_AVAILABLE = new Set([3,4,5,9,10,11,12,13,14,19,32,43,44,45,46,47,48,50,52]);
+const PALETTE = ['#DDA60A','#C2C5CA','#1F4E86','#2E8B57','#C0392B','#7B3FA0','#159A9C','#E67E22','#D6478F','#222222','#FFFFFF'];
+const POS = {};
+const ROWS = [190,250,310,370,430,490];
+const col = (from, to, x) => { for (let n = from; n <= to; n++) POS[n] = [x, ROWS[n - from]]; };
+col(37,42,100); col(24,27,172); col(20,23,234); col(6,9,296); col(1,5,358);
+col(10,14,642); col(15,19,704); col(28,32,766); col(33,36,828);
+Object.assign(POS, {43:[935,95],44:[1000,95],45:[967,155],46:[935,215],47:[1000,215],48:[967,275],
+                    49:[950,480],50:[1015,480],51:[950,542],52:[1015,542]});
+const NUMS = Array.from({length:52}, (_, i) => i + 1);
+
+/* ---------- state ---------- */
+const defaults = n => ({name:'', color:'', status: START_AVAILABLE.has(n) ? 'available' : 'sold',
+                        price: TIERS[tierOf(n)].price, guests: Array(SEATS).fill('')});
+const T = {}; NUMS.forEach(n => T[n] = defaults(n));
+const DEFAULT_TITLE = $('eventTitle').value;
+let title = DEFAULT_TITLE;
+let sel = null, filter = 'all', query = '', paint = null;
+let view = {x:0, y:0, w:W};
+
+function clean(n, d) {
+  const b = defaults(n); if (!d || typeof d !== 'object') return b;
+  if (typeof d.name === 'string') b.name = d.name.slice(0, 40);
+  if (typeof d.color === 'string' && /^#[0-9a-f]{6}$/i.test(d.color)) b.color = d.color;
+  if (d.status === 'sold' || d.status === 'available') b.status = d.status;
+  if (Number.isFinite(d.price) && d.price >= 0 && d.price <= 100000) b.price = d.price;
+  if (Array.isArray(d.guests)) b.guests = b.guests.map((_, i) => typeof d.guests[i] === 'string' ? d.guests[i].slice(0, 60) : '');
+  return b;
+}
+const seated = n => T[n].guests.filter(g => g.trim()).length;
+const fillOf = n => T[n].color || TIERS[tierOf(n)].color;
+function textOn(hex) {
+  const v = parseInt(hex.slice(1), 16), r = v >> 16, g = v >> 8 & 255, b = v & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#111111' : '#FFFFFF';
+}
+const money = v => '$' + Math.round(v).toLocaleString('en-US');
+
+/* ---------- persistence: shared db when hosted, this browser otherwise ---------- */
+const LS = 'masti-seating-v1';
+let db = null, put = null, rev = 0, ready = false, readOnly = false;
+const dirty = {}, timers = {}, chains = {};
+let pending = 0;
+function setState(text, bad) { const el = $('saveState'); el.textContent = text; el.classList.toggle('bad', !!bad); }
+function unlock() { ready = true; $('fields').disabled = readOnly; setState(!put ? 'Saved in this browser' : readOnly ? 'View only' : 'All changes saved'); }
+function writeDoc(key, body) {
+  dirty[key] = (dirty[key] || 0) + 1; pending++; setState('Saving…');
+  chains[key] = (chains[key] || Promise.resolve()).then(() => put(key, body)).then(() => {}, e => {
+    if (e && e.code === 'invalid_argument') { readOnly = true; $('fields').disabled = true; }
+    return e || {};
+  }).then(err => {
+    dirty[key]--; pending--;
+    if (err) setState(readOnly ? 'View only: your changes are not saved' : 'Could not save. Check your connection and edit again.', true);
+    else if (!pending) setState('All changes saved');
+  });
+}
+function saveLocal() {
+  try { localStorage.setItem(LS, JSON.stringify({title, tables: T})); setState('Saved in this browser'); }
+  catch (e) { setState('Could not save in this browser', true); }
+}
+function scheduleSave(key) {
+  if (!ready) return;
+  if (!put) { clearTimeout(timers.local); timers.local = setTimeout(saveLocal, 300); return; }
+  if (!timers[key]) dirty[key] = (dirty[key] || 0) + 1;   // hold off remote overwrites while typing
+  clearTimeout(timers[key]);
+  timers[key] = setTimeout(() => {
+    timers[key] = null; dirty[key]--;
+    if (key === 'title') writeDoc('title', {title});
+    else { const t = T[key]; writeDoc(key, {n: key, name: t.name, color: t.color, status: t.status, price: t.price, guests: t.guests.slice()}); }
+  }, 600);
+}
+function startLocal() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS) || 'null');
+    if (s) { if (typeof s.title === 'string') title = s.title.slice(0, 80); NUMS.forEach(n => { if (s.tables && s.tables[n]) T[n] = clean(n, s.tables[n]); }); }
+  } catch (e) {}
+  $('eventTitle').value = title; unlock(); renderAll();
+}
+/* own server (server.js): one shared copy behind an access code, refreshed every few seconds */
+function applyRemote(s) {
+  readOnly = !s.canEdit; rev = s.rev; let ch = false;
+  NUMS.forEach(n => {
+    if (dirty[n]) return;
+    const next = clean(n, s.tables && s.tables[n]);
+    if (JSON.stringify(next) !== JSON.stringify(T[n])) { T[n] = next; ch = true; }
+  });
+  if (!dirty.title && typeof s.title === 'string' && s.title !== title) { title = s.title.slice(0, 80); if (document.activeElement !== $('eventTitle')) $('eventTitle').value = title; }
+  if (ch) { renderAll(); fillPanel(false); }
+}
+async function poll() {
+  try {
+    const r = await fetch('api/state?rev=' + rev, {cache: 'no-store'});
+    if (r.status === 401) return location.reload();
+    if (r.status === 200) applyRemote(await r.json());
+  } catch (e) {}
+  setTimeout(poll, document.hidden ? 10000 : 2500);
+}
+async function startApi() {
+  if (!/^https?:$/.test(location.protocol)) return false;
+  try {
+    const r = await fetch('api/state', {cache: 'no-store'});
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) return false;
+    const s = await r.json();
+    put = (key, body) => fetch('api/' + (key === 'title' ? 'title' : 'table/' + key), {method: 'PUT', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)})
+      .then(r => { if (r.status === 403) throw {code: 'invalid_argument'}; if (r.status === 401) location.reload(); if (!r.ok) throw {}; });
+    applyRemote(s); unlock(); renderAll(); setTimeout(poll, 2500);
+    return true;
+  } catch (e) { return false; }
+}
+async function start() {
+  renderAll();
+  if (!(window.claude && window.claude.use)) return (await startApi()) || startLocal();
+  const slow = setTimeout(() => { if (!ready) setState('Saved map can’t be reached yet. Still trying…', true); }, 10000);
+  let d = null;
+  try { d = await window.claude.use('db'); } catch (e) {}
+  if (!d) { clearTimeout(slow); return startLocal(); }
+  db = d; put = (key, body) => db.doc(key === 'title' ? 'meta/map' : 'tables/t' + key).set(body);
+  db.collection('tables').onSnapshot(snap => {
+    let changed = false;
+    snap.docs.forEach(doc => {
+      const n = +String(doc.id).slice(1);
+      if (!POS[n] || dirty[n] || !doc.exists) return;
+      const next = clean(n, doc.data());
+      if (JSON.stringify(next) !== JSON.stringify(T[n])) { T[n] = next; changed = true; }
+    });
+    if (!snap.metadata.fromCache && !ready) { clearTimeout(slow); unlock(); }
+    if (changed) { renderAll(); fillPanel(false); }
+  }, () => { clearTimeout(slow); setState('Saved map can’t be reached. Reopen the page to edit.', true); });
+  db.doc('meta/map').onSnapshot(snap => {
+    if (dirty.title || !snap.exists) return;
+    const v = snap.data().title;
+    if (typeof v === 'string' && v !== title) { title = v.slice(0, 80); if (document.activeElement !== $('eventTitle')) $('eventTitle').value = title; }
+  }, () => {});
+}
+
+/* ---------- drawing ---------- */
+function matches(n) {
+  const t = T[n];
+  if (filter === 'available' && t.status !== 'available') return false;
+  if (filter === 'sold' && t.status !== 'sold') return false;
+  if (filter === 'open' && !(t.status === 'sold' && seated(n) < SEATS)) return false;
+  if (query) return String(n) === query || t.name.toLowerCase().includes(query) || t.guests.some(g => g.toLowerCase().includes(query));
+  return true;
+}
+function tableSVG(n, live) {
+  const t = T[n], [x, y] = POS[n], fill = fillOf(n), tc = textOn(fill);
+  const active = live && (filter !== 'all' || query);
+  let s = `<g class="tbl" data-n="${n}" transform="translate(${x} ${y})"` +
+    (live ? ` tabindex="0" role="button" aria-label="Table ${n}${t.name ? ', ' + esc(t.name) : ''}, ${t.status}, ${seated(n)} of 10 seated"` : '') +
+    (active && !matches(n) ? ' opacity="0.18"' : '') + '>';
+  if (live && sel === n) s += `<circle r="32.5" fill="none" stroke="#8A1C5B" stroke-width="2.6"/>`;
+  for (let i = 0; i < SEATS; i++) {
+    const a = (i * 36 - 90) * Math.PI / 180;
+    s += `<circle cx="${(26.5 * Math.cos(a)).toFixed(1)}" cy="${(26.5 * Math.sin(a)).toFixed(1)}" r="3.1" fill="${t.guests[i].trim() ? INK : '#FFFFFF'}" stroke="${INK}" stroke-width="0.8"/>`;
+  }
+  const avail = t.status === 'available';
+  s += `<circle class="disc" r="21" fill="${fill}" stroke="${avail ? '#17804A' : INK}" stroke-width="${avail ? 2.4 : 1}"/>`;
+  const name = t.name.trim(), short = name.length > 10 ? name.slice(0, 9) + '…' : name;
+  const statusTxt = avail ? 'Available' : 'Sold';
+  s += `<g fill="${tc}" text-anchor="middle" pointer-events="none">` +
+    `<text y="-1.5" font-size="13" font-weight="700">${n}</text>` +
+    `<text y="7.6" font-size="5.5" font-weight="${name ? 700 : 400}">${esc(name ? short : statusTxt)}</text>` +
+    `<text y="14" font-size="5.2">${esc(name ? statusTxt : money(t.price))}</text></g></g>`;
+  return s;
+}
+function mapInner(live) {
+  let s = `<g font-family="Helvetica Neue, Helvetica, Arial, sans-serif">` +
+    `<rect x="40" y="40" width="1120" height="560" fill="#FFFFFF" stroke="${INK}" stroke-width="1.5"/>` +
+    `<text x="72" y="74" font-size="12" font-weight="700" fill="#17804A">LOAD IN</text>` +
+    `<text x="500" y="66" font-size="12" font-weight="700" fill="#C81E1E" text-anchor="middle">NO LOAD IN</text>`;
+  [[85, 'BUFFET'], [625, 'BUFFET']].forEach(([x, l]) => {
+    s += `<rect x="${x}" y="105" width="180" height="26" fill="#111111"/><text x="${x + 90}" y="122.5" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">${l}</text>`;
+  });
+  s += `<rect x="410" y="205" width="180" height="250" fill="#FFFFFF" stroke="${INK}" stroke-width="1.5"/>` +
+    `<g text-anchor="middle" fill="${INK}" font-weight="700"><text x="500" y="318" font-size="18">LED</text><text x="500" y="341" font-size="18">Dance Floor</text><text x="500" y="362" font-size="14">24 x 24</text></g>` +
+    `<rect x="410" y="470" width="180" height="42" fill="#E2E2E2" stroke="${INK}" stroke-width="1.5"/>` +
+    `<text x="500" y="496" font-size="14" font-weight="700" fill="${INK}" text-anchor="middle">Stage 24 x 12 / DJ</text>` +
+    `<rect x="1085" y="290" width="50" height="160" fill="#FFFFFF" stroke="${INK}" stroke-width="1.5"/>` +
+    `<g text-anchor="middle" fill="${INK}" font-weight="700" font-size="13"><text x="1110" y="352">B</text><text x="1110" y="374">A</text><text x="1110" y="396">R</text></g>`;
+  NUMS.forEach(n => { s += tableSVG(n, live); });
+  return s + '</g>';
+}
+function availByTier() {
+  const out = {gold: [], silver: [], blue: []};
+  NUMS.forEach(n => { if (T[n].status === 'available') out[tierOf(n)].push(n); });
+  return out;
+}
+function renderMap() {
+  const svg = $('map'), f = document.activeElement, keep = f && svg.contains(f) ? f.dataset.n : null;
+  svg.innerHTML = mapInner(true);
+  if (keep) { const g = svg.querySelector(`.tbl[data-n="${keep}"]`); if (g) g.focus(); }
+}
+function renderStats() {
+  let sold = 0, av = 0, people = 0, rev = 0, openRev = 0;
+  NUMS.forEach(n => { const t = T[n]; people += seated(n); if (t.status === 'sold') { sold++; rev += t.price; } else { av++; openRev += t.price; } });
+  $('stats').innerHTML = [[sold + ' / 52', 'tables sold'], [av, 'tables available'], [people + ' / 520', 'guests seated']]
+    .map(([b, l]) => `<div class="stat"><b>${esc(b)}</b><span>${l}</span></div>`).join('');
+  const a = availByTier(), total = a.gold.length + a.silver.length + a.blue.length;
+  $('availLine').textContent = 'Available: ' + Object.keys(TIERS).map(k => `${TIERS[k].label} ${a[k].join(', ') || 'none'} (${a[k].length})`).join('  |  ') + `  |  Total available ${total}`;
+  $('legend').innerHTML = Object.keys(TIERS).map(k => `<li><span class="dot" style="background:${TIERS[k].color}"></span>${TIERS[k].label} · tables ${TIERS[k].range} · ${money(TIERS[k].price)}<small>${a[k].length} open</small></li>`).join('');
+  const active = filter !== 'all' || query;
+  $('matchNote').textContent = active ? NUMS.filter(matches).length + ' tables match' : '';
+}
+function renderAll() { renderMap(); renderStats(); }
+
+/* ---------- table editor ---------- */
+function swatches(host, onPick) {
+  host.innerHTML = PALETTE.map(c => `<button type="button" class="sw" data-c="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="false"></button>`).join('') +
+    `<button type="button" class="sw reset" data-c="" aria-pressed="false">Section color</button>`;
+  host.addEventListener('click', e => { const b = e.target.closest('.sw'); if (b) onPick(b.dataset.c); });
+}
+function markSw(host, c) { host.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c.toLowerCase() === (c || '').toLowerCase()))); }
+$('guests').innerHTML = Array.from({length: SEATS}, (_, i) => `<div class="guest"><span>${i + 1}</span><input type="text" id="g${i}" maxlength="60" placeholder="Seat ${i + 1}" aria-label="Guest in seat ${i + 1}"></div>`).join('');
+function fillPanel(force) {
+  $('emptyPanel').hidden = sel !== null; $('tablePanel').hidden = sel === null;
+  if (sel === null) return;
+  const t = T[sel], k = tierOf(sel), put = (el, v) => { if (force || document.activeElement !== el) el.value = v; };
+  $('pTitle').textContent = 'Table ' + sel; $('pTier').textContent = TIERS[k].label;
+  put($('tName'), t.name); put($('tPrice'), t.price); put($('tColor'), fillOf(sel).toLowerCase());
+  for (let i = 0; i < SEATS; i++) put($('g' + i), t.guests[i]);
+  $('stSold').setAttribute('aria-pressed', String(t.status === 'sold'));
+  $('stAvail').setAttribute('aria-pressed', String(t.status === 'available'));
+  markSw($('tSw'), t.color);
+  $('gHead').textContent = `Guests · ${seated(sel)} of ${SEATS}`;
+}
+function changed(n) { renderAll(); if (n === sel) fillPanel(false); scheduleSave(n); }
+function select(n) { sel = n; fillPanel(true); renderMap(); }
+swatches($('tSw'), c => { if (sel === null) return; T[sel].color = c; changed(sel); });
+$('tColor').addEventListener('input', e => { if (sel === null) return; T[sel].color = e.target.value; changed(sel); });
+$('tName').addEventListener('input', e => { T[sel].name = e.target.value; changed(sel); });
+$('tPrice').addEventListener('input', e => { const v = parseFloat(e.target.value); T[sel].price = Number.isFinite(v) ? Math.min(Math.max(v, 0), 100000) : 0; changed(sel); });
+$('stSold').addEventListener('click', () => { T[sel].status = 'sold'; changed(sel); });
+$('stAvail').addEventListener('click', () => { T[sel].status = 'available'; changed(sel); });
+$('guests').addEventListener('input', e => { const i = +e.target.id.slice(1); T[sel].guests[i] = e.target.value; changed(sel); });
+$('guests').addEventListener('keydown', e => { if (e.key === 'Enter') { const nx = $('g' + (+e.target.id.slice(1) + 1)); if (nx) nx.focus(); } });
+$('addPaste').addEventListener('click', () => {
+  const names = $('tPaste').value.split(/[\n,;]+/).map(s => s.trim().slice(0, 60)).filter(Boolean);
+  if (!names.length) return toast('Paste or type some names first.');
+  const g = T[sel].guests; let left = names.length;
+  for (let i = 0; i < SEATS && names.length; i++) if (!g[i].trim()) g[i] = names.shift();
+  $('tPaste').value = names.join('\n'); changed(sel); fillPanel(true);
+  toast(names.length ? `${names.length} of ${left} names did not fit. A table holds 10.` : `Added ${left} guests to table ${sel}.`);
+});
+$('clearGuests').addEventListener('click', () => { T[sel].guests = Array(SEATS).fill(''); changed(sel); fillPanel(true); });
+$('resetT').addEventListener('click', () => { T[sel] = defaults(sel); changed(sel); fillPanel(true); toast(`Table ${sel} is back to how it started.`); });
+$('prevT').addEventListener('click', () => select(sel === 1 ? 52 : sel - 1));
+$('nextT').addEventListener('click', () => select(sel === 52 ? 1 : sel + 1));
+$('closeT').addEventListener('click', () => { sel = null; fillPanel(true); renderMap(); });
+$('eventTitle').addEventListener('input', e => { title = e.target.value; scheduleSave('title'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sel !== null && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) $('closeT').click(); });
+
+/* ---------- search, filters, paint ---------- */
+$('search').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); renderAll(); });
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return; filter = b.dataset.f;
+  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === b))); renderAll();
+});
+function setPaint(c) { paint = c; markSw($('paintSw'), c === null ? '#none' : c); }
+function togglePaint(on) {
+  $('paintBar').hidden = !on; $('paintBtn').setAttribute('aria-pressed', String(on)); $('map').classList.toggle('paint', on);
+  if (on) setPaint(PALETTE[3]); else paint = null;
+}
+swatches($('paintSw'), c => setPaint(c));
+$('paintCustom').addEventListener('input', e => { paint = e.target.value; markSw($('paintSw'), '#none'); });
+$('paintBtn').addEventListener('click', () => togglePaint($('paintBar').hidden));
+$('paintDone').addEventListener('click', () => togglePaint(false));
+
+/* ---------- map interaction: click, hover, zoom, pan ---------- */
+const map = $('map'), tip = $('tip');
+let drag = null, moved = false;
+function applyView() {
+  view.w = Math.min(W, Math.max(280, view.w)); const h = view.w * H / W;
+  view.x = Math.min(W - view.w, Math.max(0, view.x)); view.y = Math.min(H - h, Math.max(0, view.y));
+  map.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${h}`); map.classList.toggle('zoomed', view.w < W);
+}
+function zoomAt(f, px, py) {
+  const h = view.w * H / W, cx = view.x + view.w * px, cy = view.y + h * py, w = Math.min(W, Math.max(280, view.w * f));
+  view = {x: cx - w * px, y: cy - (w * H / W) * py, w}; applyView();
+}
+$('zIn').addEventListener('click', () => zoomAt(0.7, .5, .5));
+$('zOut').addEventListener('click', () => zoomAt(1 / 0.7, .5, .5));
+$('zReset').addEventListener('click', () => { view = {x: 0, y: 0, w: W}; applyView(); });
+map.addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return; e.preventDefault();
+  const r = map.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 0.88 : 1 / 0.88, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+}, {passive: false});
+map.addEventListener('pointerdown', e => { moved = false; if (view.w < W) drag = {x: e.clientX, y: e.clientY, vx: view.x, vy: view.y}; });
+window.addEventListener('pointermove', e => {
+  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!moved && Math.hypot(dx, dy) < 5) return; moved = true; map.classList.add('panning'); tip.hidden = true;
+  const k = view.w / map.getBoundingClientRect().width; view.x = drag.vx - dx * k; view.y = drag.vy - dy * k; applyView();
+});
+window.addEventListener('pointerup', () => { drag = null; map.classList.remove('panning'); });
+function act(g) {
+  const n = +g.dataset.n;
+  if (!$('paintBar').hidden && paint !== null) {
+    if (!ready || readOnly) return toast('The map is not ready for changes yet.');
+    T[n].color = paint; changed(n);
+  } else select(n);
+}
+map.addEventListener('click', e => { const g = e.target.closest('.tbl'); if (g && !moved) act(g); });
+map.addEventListener('keydown', e => { const g = e.target.closest('.tbl'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(g); } });
+map.addEventListener('pointermove', e => {
+  const g = e.target.closest('.tbl'); if (!g || drag || e.pointerType === 'touch') { tip.hidden = true; return; }
+  const n = +g.dataset.n, t = T[n], names = t.guests.map(s => s.trim()).filter(Boolean);
+  tip.innerHTML = `<b>Table ${n}${t.name.trim() ? ' · ' + esc(t.name.trim()) : ''}</b><i>${TIERS[tierOf(n)].label} · ${t.status === 'sold' ? 'Sold' : 'Available'} · ${money(t.price)} · ${names.length}/10 seated</i>` +
+    (names.length ? '<ol>' + names.map(x => `<li>${esc(x)}</li>`).join('') + '</ol>' : '');
+  tip.hidden = false;
+  const r = $('stage').getBoundingClientRect(); let x = e.clientX - r.left + 14, y = e.clientY - r.top + 14;
+  if (x + tip.offsetWidth > r.width - 6) x = e.clientX - r.left - tip.offsetWidth - 12;
+  if (y + tip.offsetHeight > r.height - 6) y = Math.max(6, r.height - tip.offsetHeight - 6);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+});
+map.addEventListener('pointerleave', () => { tip.hidden = true; });
+
+/* ---------- downloads ---------- */
+let toastTimer;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4200); }
+async function saveFile(filename, blob) {
+  let d = null;
+  if (window.claude && window.claude.use) { try { d = await window.claude.use('downloads'); } catch (e) {} }
+  if (d) {
+    try { await d.save({filename, data: blob}); toast('Saved ' + filename); }
+    catch (e) { if (!e || e.code !== 'declined') toast('The file could not be saved here. Try again, or open this page in a desktop browser.'); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Downloading ' + filename);
+}
+function exportSVG(withList) {
+  const top = 78, a = availByTier(), total = a.gold.length + a.silver.length + a.blue.length;
+  const F = 'font-family="Helvetica Neue, Helvetica, Arial, sans-serif"';
+  let y = top + H + 8, body = '';
+  const lines = Object.keys(TIERS).map(k => `Available ${TIERS[k].label} (${a[k].length}): ${a[k].join(', ') || 'none'}`);
+  lines.push(`Total available: ${total} of 52 tables   |   Guests seated: ${NUMS.reduce((s, n) => s + seated(n), 0)} of 520   |   Green outline = available   |   Filled dot = seat taken`);
+  lines.forEach(l => { y += 18; body += `<text x="40" y="${y}" font-size="12.5" font-weight="600" fill="${INK}">${esc(l)}</text>`; });
+  y += 22;
+  if (withList) {
+    const list = NUMS.filter(n => T[n].name.trim() || seated(n));
+    body += `<line x1="40" x2="1160" y1="${y}" y2="${y}" stroke="#BBBBBB"/>`; y += 30;
+    body += `<text x="40" y="${y}" font-size="18" font-weight="700" fill="${INK}">Guest list by table</text>`; y += 14;
+    if (!list.length) { y += 22; body += `<text x="40" y="${y}" font-size="13" fill="#555555">No table names or guests added yet.</text>`; y += 10; }
+    const cols = 6, cw = 1120 / cols, bh = 172;
+    list.forEach((n, i) => {
+      const t = T[n], bx = 40 + (i % cols) * cw, by = y + 14 + Math.floor(i / cols) * bh, fill = fillOf(n);
+      const nm = t.name.trim(), head = nm.length > 19 ? nm.slice(0, 18) + '…' : nm;
+      body += `<circle cx="${bx + 11}" cy="${by + 9}" r="11" fill="${fill}" stroke="${INK}" stroke-width="0.8"/><text x="${bx + 11}" y="${by + 13}" font-size="10.5" font-weight="700" text-anchor="middle" fill="${textOn(fill)}">${n}</text>` +
+        `<text x="${bx + 28}" y="${by + 8}" font-size="11.5" font-weight="700" fill="${INK}">${esc(head || 'Table ' + n)}</text>` +
+        `<text x="${bx + 28}" y="${by + 20}" font-size="9" fill="#555555">${TIERS[tierOf(n)].label} · ${t.status === 'sold' ? 'Sold' : 'Available'} · ${seated(n)}/10</text>`;
+      let ly = by + 36;
+      t.guests.forEach((g, s) => { g = g.trim(); if (!g) return; body += `<text x="${bx + 4}" y="${ly}" font-size="10.5" fill="${INK}">${s + 1}. ${esc(g.length > 26 ? g.slice(0, 25) + '…' : g)}</text>`; ly += 13.2; });
+    });
+    y += 14 + Math.ceil(list.length / cols) * bh;
+  }
+  const total_h = Math.ceil(y + 16);
+  return {h: total_h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${total_h}" viewBox="0 0 ${W} ${total_h}" ${F}>` +
+    `<rect width="${W}" height="${total_h}" fill="#FFFFFF"/>` +
+    `<text x="40" y="38" font-size="24" font-weight="700" fill="${INK}">${esc(title.trim() || DEFAULT_TITLE)}</text>` +
+    `<text x="40" y="60" font-size="13" font-weight="600" fill="${INK}">Gold VIP 1-19  |  Silver 20-36  |  Dark Blue 37-52  |  10 seats per table</text>` +
+    `<g transform="translate(0 ${top - 34})">${mapInner(false)}</g>${body}</svg>`};
+}
+const fileBase = () => (title.trim() || 'seating-map').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'seating-map';
+$('dlPng').addEventListener('click', () => {
+  const {svg, h} = exportSVG($('withList').checked), scale = Math.min(2.5, 12000 / h), img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = Math.round(W * scale); c.height = Math.round(h * scale);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+    try { c.toBlob(b => b ? saveFile(fileBase() + '.png', b) : toast('The image could not be created.'), 'image/png'); }
+    catch (e) { toast('The image could not be created in this browser.'); }
+  };
+  img.onerror = () => toast('The image could not be created.');
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+});
+$('dlCsv').addEventListener('click', () => {
+  const cell = v => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const rows = [['Table', 'Section', 'Table name', 'Status', 'Price', 'Seat', 'Guest']];
+  NUMS.forEach(n => {
+    const t = T[n], base = [n, TIERS[tierOf(n)].label, t.name.trim(), t.status === 'sold' ? 'Sold' : 'Available', t.price];
+    const filled = t.guests.map((g, i) => [i + 1, g.trim()]).filter(x => x[1]);
+    if (!filled.length) rows.push(base.concat(['', '']));
+    filled.forEach(x => rows.push(base.concat(x)));
+  });
+  saveFile(fileBase() + '-guests.csv', new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], {type: 'text/csv'}));
+});
+
+start();
+})();
+</script>
+</body>
+</html>

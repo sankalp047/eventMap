@@ -1,0 +1,20 @@
+# Render Blueprint: one small web service with a 1 GB disk that keeps the saved map.
+services:
+  - type: web
+    name: masti-seating-map
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: ACCESS_CODE   # view and edit; Render asks you for the value
+        sync: false
+      - key: VIEW_CODE     # optional: view only
+        sync: false
+      - key: DATA_DIR
+        value: /var/data
+    disk:
+      name: seating-data
+      mountPath: /var/data
+      sizeGB: 1
