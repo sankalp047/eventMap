@@ -72,6 +72,11 @@ button{cursor:pointer}
 .zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:4px}
 .zoom button{width:32px;height:32px;border-radius:8px;border:1px solid #cfc8da;background:#fff;color:#1d1626;font-weight:600}
 .zoom button.wide{width:auto;padding:0 10px}
+body.full{overflow:hidden}
+body.full .stage{position:fixed;inset:0;z-index:8;border:0;border-radius:0;display:flex}
+body.full #map{height:100%;aspect-ratio:auto}
+body.full .side{position:fixed;top:12px;right:12px;width:min(340px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow:auto;z-index:9;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+body.full .side.idle{display:none}
 #tip{position:absolute;pointer-events:none;z-index:3;max-width:230px;background:#1D1626;color:#fff;border-radius:9px;padding:8px 11px;font-size:12.5px;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 #tip[hidden]{display:none}
 #tip b{display:block;font-size:13px}
@@ -113,7 +118,7 @@ textarea{resize:vertical;min-height:54px}
 fieldset{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:12px}
 fieldset>*{min-width:0}
 fieldset:disabled{opacity:.55}
-#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1D1626;color:#fff;padding:9px 16px;border-radius:10px;font-size:13.5px;z-index:9;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90vw}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1D1626;color:#fff;padding:9px 16px;border-radius:10px;font-size:13.5px;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90vw}
 #toast[hidden]{display:none}
 @media (max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:no-preference){.chip,.btn,.sw{transition:border-color .12s,background .12s}}
@@ -160,6 +165,7 @@ fieldset:disabled{opacity:.55}
           <button id="zOut" aria-label="Zoom out">−</button>
           <button id="zIn" aria-label="Zoom in">+</button>
           <button id="zReset" class="wide">Fit</button>
+          <button id="zFull" class="wide">Full screen</button>
         </div>
       </div>
       <p class="avail" id="availLine"></p>
@@ -437,7 +443,7 @@ function swatches(host, onPick) {
 function markSw(host, c) { host.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c.toLowerCase() === (c || '').toLowerCase()))); }
 $('guests').innerHTML = Array.from({length: SEATS}, (_, i) => `<div class="guest"><span>${i + 1}</span><input type="text" id="g${i}" maxlength="60" placeholder="Seat ${i + 1}" aria-label="Guest in seat ${i + 1}"></div>`).join('');
 function fillPanel(force) {
-  $('emptyPanel').hidden = sel !== null; $('tablePanel').hidden = sel === null;
+  $('emptyPanel').hidden = sel !== null; $('tablePanel').hidden = sel === null; $('side').classList.toggle('idle', sel === null);
   if (sel === null) return;
   const t = T[sel], k = tierOf(sel), put = (el, v) => { if (force || document.activeElement !== el) el.value = v; };
   $('pTitle').textContent = 'Table ' + sel; $('pTier').textContent = TIERS[k].label;
@@ -505,6 +511,20 @@ function zoomAt(f, px, py) {
 $('zIn').addEventListener('click', () => zoomAt(0.7, .5, .5));
 $('zOut').addEventListener('click', () => zoomAt(1 / 0.7, .5, .5));
 $('zReset').addEventListener('click', () => { view = {x: 0, y: 0, w: W}; applyView(); });
+/* full screen: the map fills the window; the table editor floats over it when a table is picked */
+let isFull = false;
+function setFull(on) {
+  if (on === isFull) return; isFull = on;
+  document.body.classList.toggle('full', on); $('zFull').textContent = on ? 'Exit full screen' : 'Full screen';
+  const el = document.documentElement;
+  try {
+    if (on && el.requestFullscreen) { const p = el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); }
+    else if (!on && document.fullscreenElement) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); }
+  } catch (e) {}
+}
+$('zFull').addEventListener('click', () => setFull(!isFull));
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setFull(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && isFull && sel === null) setFull(false); }, true);
 map.addEventListener('wheel', e => {
   if (!e.ctrlKey && !e.metaKey) return; e.preventDefault();
   const r = map.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 0.88 : 1 / 0.88, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
