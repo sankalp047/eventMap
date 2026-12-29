@@ -79,7 +79,7 @@ button{cursor:pointer}
 #tip ol{margin:4px 0 0;padding-left:18px}
 .avail{color:var(--muted);font-size:12.5px;margin:8px 2px 0}
 
-.side{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.side{min-width:0;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .side h2{font:800 20px/1.1 var(--display);margin:0}
 .side h3{font:600 12px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
 .side-top{display:flex;align-items:center;gap:8px}
@@ -98,10 +98,10 @@ button{cursor:pointer}
 .sw[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent)}
 .sw.reset{width:auto;border-radius:99px;padding:0 10px;background:var(--bg);border-color:var(--line);font-size:12px}
 input[type=color]{width:34px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
-.guests{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.guest{display:flex;align-items:center;gap:5px}
+.guests{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.guest{display:flex;align-items:center;gap:5px;min-width:0}
 .guest span{width:16px;text-align:right;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.guest input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.guest input{flex:1 1 0;width:0;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
 textarea{resize:vertical;min-height:54px}
 .actions{display:flex;flex-wrap:wrap;gap:6px}
 .btn.small{padding:5px 9px;font-size:12.5px}
@@ -111,6 +111,7 @@ textarea{resize:vertical;min-height:54px}
 .legend small{color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
 .hint{color:var(--muted);margin:0}
 fieldset{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:12px}
+fieldset>*{min-width:0}
 fieldset:disabled{opacity:.55}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1D1626;color:#fff;padding:9px 16px;border-radius:10px;font-size:13.5px;z-index:9;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:90vw}
 #toast[hidden]{display:none}

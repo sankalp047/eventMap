@@ -3,3 +3,5 @@ node_modules/
 .DS_Store
 .claude/
 fill-bookings.js
+fill-comps.js
+fill-all.js
