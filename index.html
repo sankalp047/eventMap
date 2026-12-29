@@ -224,7 +224,6 @@ const TIERS = {
   blue:   {label:'Dark Blue', range:'37-52', color:'#1F4E86', price:650},
 };
 const tierOf = n => n <= 19 ? 'gold' : n <= 36 ? 'silver' : 'blue';
-const START_AVAILABLE = new Set([3,4,5,9,10,11,12,13,14,19,32,43,44,45,46,47,48,50,52]);
 const PALETTE = ['#DDA60A','#C2C5CA','#1F4E86','#2E8B57','#C0392B','#7B3FA0','#159A9C','#E67E22','#D6478F','#222222','#FFFFFF'];
 const POS = {};
 const ROWS = [190,250,310,370,430,490];
@@ -236,7 +235,7 @@ Object.assign(POS, {43:[935,95],44:[1000,95],45:[967,155],46:[935,215],47:[1000,
 const NUMS = Array.from({length:52}, (_, i) => i + 1);
 
 /* ---------- state ---------- */
-const defaults = n => ({name:'', color:'', status: START_AVAILABLE.has(n) ? 'available' : 'sold',
+const defaults = n => ({name:'', color:'', status: 'available',
                         price: TIERS[tierOf(n)].price, guests: Array(SEATS).fill('')});
 const T = {}; NUMS.forEach(n => T[n] = defaults(n));
 const DEFAULT_TITLE = $('eventTitle').value;
