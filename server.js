@@ -84,7 +84,7 @@ ${failed ? '<p class="bad">That code did not work. Check it and try again.</p>' 
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x'), p = url.pathname;
-    if (p === '/healthz') return send(res, 200, 'ok notes');
+    if (p === '/healthz') return send(res, 200, 'ok 53');
 
     if (p === '/login' && req.method === 'POST') {
       const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -117,7 +117,7 @@ http.createServer(async (req, res) => {
       if (!(req.headers['content-type'] || '').includes('application/json')) return json(res, 400, {error: 'json only'});
       let body; try { body = JSON.parse(await readBody(req, 20000)); } catch (e) { return json(res, 400, {error: 'bad body'}); }
       const m = /^\/api\/table\/(\d{1,2})$/.exec(p);
-      if (m && +m[1] >= 1 && +m[1] <= 52) {
+      if (m && +m[1] >= 1 && +m[1] <= 53) {
         const t = cleanTable(body); if (!t) return json(res, 400, {error: 'bad table'});
         state.tables[+m[1]] = t;
       } else if (p === '/api/title' && body && typeof body.title === 'string') {

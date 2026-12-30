@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Masti 2027 seating map</title>
-<meta name="claude:search" content="Interactive seating map for an event hall with 52 round tables of 10 seats, a dance floor, stage, buffets and bar. Click a table to name it, recolor it, mark it sold or available and add guest names; search guests, filter tables, zoom, and download the map as a PNG image or the guest list as CSV. Also called a floor plan, table chart or seating chart.">
+<meta name="claude:search" content="Interactive seating map for an event hall with 53 round tables of 10 seats, a dance floor, stage, buffets and bar. Click a table to name it, recolor it, mark it sold or available and add guest names; search guests, filter tables, zoom, and download the map as a PNG image or the guest list as CSV. Also called a floor plan, table chart or seating chart.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -129,7 +129,7 @@ fieldset:disabled{opacity:.55}
   <header class="head">
     <div class="head-main">
       <input id="eventTitle" type="text" maxlength="80" aria-label="Event title" value="Masti 2027 — Frisco Hall Seating Map">
-      <div class="sub"><span>Gold VIP 1-19 · Silver 20-36 · Dark Blue 37-52 · 10 seats per table</span><span id="saveState">Loading saved map…</span></div>
+      <div class="sub"><span>Gold VIP 1-19 · Silver 20-36 and 53 · Dark Blue 37-52 · 10 seats per table</span><span id="saveState">Loading saved map…</span></div>
     </div>
     <div class="stats" id="stats"></div>
   </header>
@@ -228,10 +228,10 @@ const INK = '#1D1626', SEATS = 10, W = 1200, H = 640;
 /* ---------- fixed layout (from the hall plan) ---------- */
 const TIERS = {
   gold:   {label:'Gold VIP',  range:'1-19',  color:'#DDA60A', price:1000},
-  silver: {label:'Silver',    range:'20-36', color:'#C2C5CA', price:650},
+  silver: {label:'Silver',    range:'20-36, 53', color:'#C2C5CA', price:650},
   blue:   {label:'Dark Blue', range:'37-52', color:'#1F4E86', price:650},
 };
-const tierOf = n => n <= 19 ? 'gold' : n <= 36 ? 'silver' : 'blue';
+const tierOf = n => n <= 19 ? 'gold' : (n <= 36 || n === 53) ? 'silver' : 'blue';
 const PALETTE = ['#DDA60A','#C2C5CA','#1F4E86','#2E8B57','#C0392B','#7B3FA0','#159A9C','#E67E22','#D6478F','#222222','#FFFFFF'];
 const POS = {};
 const ROWS = [190,250,310,370,430,490];
@@ -239,8 +239,9 @@ const col = (from, to, x) => { for (let n = from; n <= to; n++) POS[n] = [x, ROW
 col(37,42,100); col(24,27,172); col(20,23,234); col(6,9,296); col(1,5,358);
 col(10,14,642); col(15,19,704); col(28,32,766); col(33,36,828);
 Object.assign(POS, {43:[935,95],44:[1000,95],45:[967,155],46:[935,215],47:[1000,215],48:[967,275],
-                    49:[950,480],50:[1015,480],51:[950,542],52:[1015,542]});
-const NUMS = Array.from({length:52}, (_, i) => i + 1);
+                    49:[950,480],50:[1015,480],51:[950,542],52:[1015,542],
+                    53:[828,430]});   // extra table added below 36
+const NUMS = Array.from({length:53}, (_, i) => i + 1);
 
 /* ---------- state ---------- */
 const defaults = n => ({name:'', note:'', color:'', status: 'available',
@@ -426,7 +427,7 @@ function renderMap() {
 function renderStats() {
   let sold = 0, av = 0, people = 0, rev = 0, openRev = 0;
   NUMS.forEach(n => { const t = T[n]; people += seated(n); if (t.status === 'sold') { sold++; rev += t.price; } else { av++; openRev += t.price; } });
-  $('stats').innerHTML = [[sold + ' / 52', 'tables sold'], [av, 'tables available'], [people + ' / 520', 'guests seated']]
+  $('stats').innerHTML = [[sold + ' / ' + NUMS.length, 'tables sold'], [av, 'tables available'], [people + ' / ' + NUMS.length * SEATS, 'guests seated']]
     .map(([b, l]) => `<div class="stat"><b>${esc(b)}</b><span>${l}</span></div>`).join('');
   const a = availByTier(), total = a.gold.length + a.silver.length + a.blue.length;
   $('availLine').textContent = 'Available: ' + Object.keys(TIERS).map(k => `${TIERS[k].label} ${a[k].join(', ') || 'none'} (${a[k].length})`).join('  |  ') + `  |  Total available ${total}`;
@@ -477,8 +478,8 @@ $('addPaste').addEventListener('click', () => {
 });
 $('clearGuests').addEventListener('click', () => { T[sel].guests = Array(SEATS).fill(''); changed(sel); fillPanel(true); });
 $('resetT').addEventListener('click', () => { T[sel] = defaults(sel); changed(sel); fillPanel(true); toast(`Table ${sel} is back to how it started.`); });
-$('prevT').addEventListener('click', () => select(sel === 1 ? 52 : sel - 1));
-$('nextT').addEventListener('click', () => select(sel === 52 ? 1 : sel + 1));
+$('prevT').addEventListener('click', () => select(sel === 1 ? NUMS.length : sel - 1));
+$('nextT').addEventListener('click', () => select(sel === NUMS.length ? 1 : sel + 1));
 $('closeT').addEventListener('click', () => { sel = null; fillPanel(true); renderMap(); });
 $('eventTitle').addEventListener('input', e => { title = e.target.value; scheduleSave('title'); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sel !== null && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) $('closeT').click(); });
@@ -580,7 +581,7 @@ function exportSVG(withList) {
   const F = 'font-family="Helvetica Neue, Helvetica, Arial, sans-serif"';
   let y = top + H + 8, body = '';
   const lines = Object.keys(TIERS).map(k => `Available ${TIERS[k].label} (${a[k].length}): ${a[k].join(', ') || 'none'}`);
-  lines.push(`Total available: ${total} of 52 tables   |   Guests seated: ${NUMS.reduce((s, n) => s + seated(n), 0)} of 520   |   Green outline = available   |   Filled dot = seat taken`);
+  lines.push(`Total available: ${total} of ${NUMS.length} tables   |   Guests seated: ${NUMS.reduce((s, n) => s + seated(n), 0)} of ${NUMS.length * SEATS}   |   Green outline = available   |   Filled dot = seat taken`);
   lines.forEach(l => { y += 18; body += `<text x="40" y="${y}" font-size="12.5" font-weight="600" fill="${INK}">${esc(l)}</text>`; });
   y += 22;
   if (withList) {
@@ -604,7 +605,7 @@ function exportSVG(withList) {
   return {h: total_h, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${total_h}" viewBox="0 0 ${W} ${total_h}" ${F}>` +
     `<rect width="${W}" height="${total_h}" fill="#FFFFFF"/>` +
     `<text x="40" y="38" font-size="24" font-weight="700" fill="${INK}">${esc(title.trim() || DEFAULT_TITLE)}</text>` +
-    `<text x="40" y="60" font-size="13" font-weight="600" fill="${INK}">Gold VIP 1-19  |  Silver 20-36  |  Dark Blue 37-52  |  10 seats per table</text>` +
+    `<text x="40" y="60" font-size="13" font-weight="600" fill="${INK}">Gold VIP 1-19  |  Silver 20-36 and 53  |  Dark Blue 37-52  |  10 seats per table</text>` +
     `<g transform="translate(0 ${top - 34})">${mapInner(false)}</g>${body}</svg>`};
 }
 const fileBase = () => (title.trim() || 'seating-map').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'seating-map';
