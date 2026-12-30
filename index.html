@@ -58,6 +58,13 @@ button{cursor:pointer}
 .btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .check{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
 #matchNote{color:var(--muted);font-size:13px}
+#results{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px;display:grid;gap:2px;max-height:260px;overflow:auto}
+#results[hidden]{display:none}
+#results button{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;text-align:left;border:0;background:transparent;border-radius:7px;padding:7px 10px;width:100%}
+#results button:hover,#results button:focus-visible{background:var(--bg)}
+#results b{font-weight:600}
+#results span{color:var(--muted);font-size:13px}
+#results p{margin:0;padding:7px 10px;color:var(--muted)}
 #paintBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface);border:1px dashed var(--accent);border-radius:10px;padding:8px 12px}
 #paintBar[hidden]{display:none}
 
@@ -149,6 +156,7 @@ fieldset:disabled{opacity:.55}
     <button class="btn primary" id="dlPng">Download image</button>
     <button class="btn" id="dlCsv">Guest list CSV</button>
   </div>
+  <div id="results" hidden></div>
   <div id="paintBar" hidden>
     <strong>Paint:</strong> <span>pick a color, then click tables.</span>
     <div class="swatches" id="paintSw"></div>
@@ -368,13 +376,48 @@ async function start() {
 }
 
 /* ---------- drawing ---------- */
+/* search: ignores capitals, accents and punctuation; every word typed must match; one wrong letter is forgiven */
+const norm = v => String(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function near(a, b) {   // true when a and b differ by at most one letter
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+let fuzzy = false;   // spelling slack is used only when nothing matches exactly
+function hit(text) {
+  if (!query) return false;
+  const t = norm(text); if (!t) return false;
+  const words = t.split(' ');
+  return query.split(' ').every(q => t.includes(q) || (fuzzy && q.length >= 4 && words.some(w => near(q, w) || (w.length > q.length && near(q, w.slice(0, q.length))))));
+}
+function tableHits(n) {   // what on table n matches the search, as [label, detail] rows
+  const t = T[n], out = [], seats = {};
+  t.guests.forEach((g, i) => { if (g.trim() && hit(g)) { const k = g.trim().replace(/ \d+$/, ''); (seats[k] = seats[k] || []).push(i + 1); } });
+  Object.keys(seats).forEach(g => out.push([g, (seats[g].length > 1 ? 'seats ' : 'seat ') + seats[g].join(', ')]));
+  if (!out.length && t.name.trim() && hit(t.name)) out.push([t.name.trim(), 'table name']);
+  if (!out.length && t.note.trim() && hit(t.note)) out.push([t.note.trim(), 'note']);
+  if (!out.length && String(n) === query) out.push(['Table ' + n, t.name.trim() || (t.status === 'sold' ? 'Sold' : 'Available')]);
+  return out;
+}
 function matches(n) {
   const t = T[n];
   if (filter === 'available' && t.status !== 'available') return false;
   if (filter === 'sold' && t.status !== 'sold') return false;
   if (filter === 'open' && !(t.status === 'sold' && seated(n) < SEATS)) return false;
-  if (query) return String(n) === query || t.name.toLowerCase().includes(query) || t.note.toLowerCase().includes(query) || t.guests.some(g => g.toLowerCase().includes(query));
+  if (query) return tableHits(n).length > 0;
   return true;
+}
+function renderResults() {
+  const box = $('results'); box.hidden = !query; if (!query) return;
+  const rows = []; NUMS.forEach(n => tableHits(n).forEach(h => rows.push([n, h])));
+  box.innerHTML = rows.length
+    ? rows.slice(0, 60).map(([n, h]) => `<button type="button" data-n="${n}"><b>${esc(h[0])}</b><span>Table ${n}${T[n].name.trim() && T[n].name.trim() !== h[0] ? ' · ' + esc(T[n].name.trim()) : ''} · ${esc(h[1])}</span></button>`).join('')
+    : `<p>Nothing matches “${esc($('search').value.trim())}”. Check the spelling, or try just a first or last name.</p>`;
 }
 function tableSVG(n, live) {
   const t = T[n], [x, y] = POS[n], fill = fillOf(n), tc = textOn(fill);
@@ -383,6 +426,7 @@ function tableSVG(n, live) {
     (live ? ` tabindex="0" role="button" aria-label="Table ${n}${t.name ? ', ' + esc(t.name) : ''}, ${t.status}, ${seated(n)} of 10 seated"` : '') +
     (active && !matches(n) ? ' opacity="0.18"' : '') + '>';
   if (live && sel === n) s += `<circle r="32.5" fill="none" stroke="#8A1C5B" stroke-width="2.6"/>`;
+  else if (live && query && matches(n)) s += `<circle r="32.5" fill="none" stroke="#111111" stroke-width="2.2" stroke-dasharray="5 3"/>`;
   for (let i = 0; i < SEATS; i++) {
     const a = (i * 36 - 90) * Math.PI / 180;
     s += `<circle cx="${(26.5 * Math.cos(a)).toFixed(1)}" cy="${(26.5 * Math.sin(a)).toFixed(1)}" r="3.1" fill="${t.guests[i].trim() ? INK : '#FFFFFF'}" stroke="${INK}" stroke-width="0.8"/>`;
@@ -435,7 +479,10 @@ function renderStats() {
   const active = filter !== 'all' || query;
   $('matchNote').textContent = active ? NUMS.filter(matches).length + ' tables match' : '';
 }
-function renderAll() { renderMap(); renderStats(); }
+function renderAll() {
+  fuzzy = false; if (query && !NUMS.some(n => tableHits(n).length)) fuzzy = true;
+  renderMap(); renderStats(); renderResults();
+}
 
 /* ---------- table editor ---------- */
 function swatches(host, onPick) {
@@ -485,7 +532,8 @@ $('eventTitle').addEventListener('input', e => { title = e.target.value; schedul
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sel !== null && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) $('closeT').click(); });
 
 /* ---------- search, filters, paint ---------- */
-$('search').addEventListener('input', e => { query = e.target.value.trim().toLowerCase(); renderAll(); });
+$('search').addEventListener('input', e => { query = norm(e.target.value); renderAll(); });
+$('results').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; select(+b.dataset.n); $('stage').scrollIntoView({block: 'nearest', behavior: 'smooth'}); });
 $('chips').addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return; filter = b.dataset.f;
   document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === b))); renderAll();
