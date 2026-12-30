@@ -235,7 +235,7 @@ fieldset:disabled{opacity:.6}
       <button class="chip" data-f="all" aria-pressed="true">All</button>
       <button class="chip" data-f="available" aria-pressed="false">Available</button>
       <button class="chip" data-f="sold" aria-pressed="false">Sold</button>
-      <button class="chip" data-f="open" aria-pressed="false">Sold with empty seats</button>
+      <button class="chip" data-f="open" aria-pressed="false">Has empty seats</button>
     </div>
     <span id="matchNote"></span>
     <span class="grow"></span>
@@ -505,7 +505,7 @@ function matches(n) {
   const t = T[n];
   if (filter === 'available' && t.status !== 'available') return false;
   if (filter === 'sold' && t.status !== 'sold') return false;
-  if (filter === 'open' && !(t.status === 'sold' && seated(n) < SEATS)) return false;
+  if (filter === 'open' && !((t.status === 'sold' || seated(n) > 0) && seated(n) < SEATS)) return false;   // in use, with a seat still free
   if (query) return tableHits(n).length > 0;
   return true;
 }
