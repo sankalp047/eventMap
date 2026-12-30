@@ -47,9 +47,10 @@ function tooMany(ip) {
 }
 
 function cleanTable(d) {
-  const out = {name: '', color: '', status: 'sold', price: 0, guests: Array(10).fill('')};
+  const out = {name: '', note: '', color: '', status: 'sold', price: 0, guests: Array(10).fill('')};
   if (!d || typeof d !== 'object') return null;
   if (typeof d.name === 'string') out.name = d.name.slice(0, 40);
+  if (typeof d.note === 'string') out.note = d.note.slice(0, 200);
   if (typeof d.color === 'string' && /^#[0-9a-f]{6}$/i.test(d.color)) out.color = d.color;
   if (d.status === 'available') out.status = 'available';
   if (Number.isFinite(d.price) && d.price >= 0 && d.price <= 100000) out.price = d.price;
@@ -83,7 +84,7 @@ ${failed ? '<p class="bad">That code did not work. Check it and try again.</p>' 
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x'), p = url.pathname;
-    if (p === '/healthz') return send(res, 200, 'ok');
+    if (p === '/healthz') return send(res, 200, 'ok notes');
 
     if (p === '/login' && req.method === 'POST') {
       const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();

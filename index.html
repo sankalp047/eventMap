@@ -188,6 +188,7 @@ fieldset:disabled{opacity:.55}
         </div>
         <fieldset id="fields" disabled>
           <div class="field"><label for="tName">Table name</label><input type="text" id="tName" maxlength="40" placeholder="e.g. Sharma family"></div>
+          <div class="field"><label for="tNote">Contact / payment note</label><input type="text" id="tNote" maxlength="200" placeholder="e.g. Zelle, email or phone"></div>
           <div class="row">
             <div class="field"><label>Status</label>
               <div class="seg"><button type="button" id="stSold" aria-pressed="false">Sold</button><button type="button" id="stAvail" aria-pressed="false">Available</button></div>
@@ -242,7 +243,7 @@ Object.assign(POS, {43:[935,95],44:[1000,95],45:[967,155],46:[935,215],47:[1000,
 const NUMS = Array.from({length:52}, (_, i) => i + 1);
 
 /* ---------- state ---------- */
-const defaults = n => ({name:'', color:'', status: 'available',
+const defaults = n => ({name:'', note:'', color:'', status: 'available',
                         price: TIERS[tierOf(n)].price, guests: Array(SEATS).fill('')});
 const T = {}; NUMS.forEach(n => T[n] = defaults(n));
 const DEFAULT_TITLE = $('eventTitle').value;
@@ -253,6 +254,7 @@ let view = {x:0, y:0, w:W};
 function clean(n, d) {
   const b = defaults(n); if (!d || typeof d !== 'object') return b;
   if (typeof d.name === 'string') b.name = d.name.slice(0, 40);
+  if (typeof d.note === 'string') b.note = d.note.slice(0, 200);
   if (typeof d.color === 'string' && /^#[0-9a-f]{6}$/i.test(d.color)) b.color = d.color;
   if (d.status === 'sold' || d.status === 'available') b.status = d.status;
   if (Number.isFinite(d.price) && d.price >= 0 && d.price <= 100000) b.price = d.price;
@@ -297,7 +299,7 @@ function scheduleSave(key) {
   timers[key] = setTimeout(() => {
     timers[key] = null; dirty[key]--;
     if (key === 'title') writeDoc('title', {title});
-    else { const t = T[key]; writeDoc(key, {n: key, name: t.name, color: t.color, status: t.status, price: t.price, guests: t.guests.slice()}); }
+    else { const t = T[key]; writeDoc(key, {n: key, name: t.name, note: t.note, color: t.color, status: t.status, price: t.price, guests: t.guests.slice()}); }
   }, 600);
 }
 function startLocal() {
@@ -370,7 +372,7 @@ function matches(n) {
   if (filter === 'available' && t.status !== 'available') return false;
   if (filter === 'sold' && t.status !== 'sold') return false;
   if (filter === 'open' && !(t.status === 'sold' && seated(n) < SEATS)) return false;
-  if (query) return String(n) === query || t.name.toLowerCase().includes(query) || t.guests.some(g => g.toLowerCase().includes(query));
+  if (query) return String(n) === query || t.name.toLowerCase().includes(query) || t.note.toLowerCase().includes(query) || t.guests.some(g => g.toLowerCase().includes(query));
   return true;
 }
 function tableSVG(n, live) {
@@ -447,7 +449,7 @@ function fillPanel(force) {
   if (sel === null) return;
   const t = T[sel], k = tierOf(sel), put = (el, v) => { if (force || document.activeElement !== el) el.value = v; };
   $('pTitle').textContent = 'Table ' + sel; $('pTier').textContent = TIERS[k].label;
-  put($('tName'), t.name); put($('tPrice'), t.price); put($('tColor'), fillOf(sel).toLowerCase());
+  put($('tName'), t.name); put($('tNote'), t.note); put($('tPrice'), t.price); put($('tColor'), fillOf(sel).toLowerCase());
   for (let i = 0; i < SEATS; i++) put($('g' + i), t.guests[i]);
   $('stSold').setAttribute('aria-pressed', String(t.status === 'sold'));
   $('stAvail').setAttribute('aria-pressed', String(t.status === 'available'));
@@ -459,6 +461,7 @@ function select(n) { sel = n; fillPanel(true); renderMap(); }
 swatches($('tSw'), c => { if (sel === null) return; T[sel].color = c; changed(sel); });
 $('tColor').addEventListener('input', e => { if (sel === null) return; T[sel].color = e.target.value; changed(sel); });
 $('tName').addEventListener('input', e => { T[sel].name = e.target.value; changed(sel); });
+$('tNote').addEventListener('input', e => { T[sel].note = e.target.value; changed(sel); });
 $('tPrice').addEventListener('input', e => { const v = parseFloat(e.target.value); T[sel].price = Number.isFinite(v) ? Math.min(Math.max(v, 0), 100000) : 0; changed(sel); });
 $('stSold').addEventListener('click', () => { T[sel].status = 'sold'; changed(sel); });
 $('stAvail').addEventListener('click', () => { T[sel].status = 'available'; changed(sel); });
@@ -548,7 +551,7 @@ map.addEventListener('keydown', e => { const g = e.target.closest('.tbl'); if (g
 map.addEventListener('pointermove', e => {
   const g = e.target.closest('.tbl'); if (!g || drag || e.pointerType === 'touch') { tip.hidden = true; return; }
   const n = +g.dataset.n, t = T[n], names = t.guests.map(s => s.trim()).filter(Boolean);
-  tip.innerHTML = `<b>Table ${n}${t.name.trim() ? ' · ' + esc(t.name.trim()) : ''}</b><i>${TIERS[tierOf(n)].label} · ${t.status === 'sold' ? 'Sold' : 'Available'} · ${money(t.price)} · ${names.length}/10 seated</i>` +
+  tip.innerHTML = `<b>Table ${n}${t.name.trim() ? ' · ' + esc(t.name.trim()) : ''}</b><i>${TIERS[tierOf(n)].label} · ${t.status === 'sold' ? 'Sold' : 'Available'} · ${money(t.price)} · ${names.length}/10 seated</i>` + (t.note.trim() ? `<i style="display:block">${esc(t.note.trim())}</i>` : '') +
     (names.length ? '<ol>' + names.map(x => `<li>${esc(x)}</li>`).join('') + '</ol>' : '');
   tip.hidden = false;
   const r = $('stage').getBoundingClientRect(); let x = e.clientX - r.left + 14, y = e.clientY - r.top + 14;
@@ -618,9 +621,9 @@ $('dlPng').addEventListener('click', () => {
 });
 $('dlCsv').addEventListener('click', () => {
   const cell = v => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const rows = [['Table', 'Section', 'Table name', 'Status', 'Price', 'Seat', 'Guest']];
+  const rows = [['Table', 'Section', 'Table name', 'Status', 'Price', 'Note', 'Seat', 'Guest']];
   NUMS.forEach(n => {
-    const t = T[n], base = [n, TIERS[tierOf(n)].label, t.name.trim(), t.status === 'sold' ? 'Sold' : 'Available', t.price];
+    const t = T[n], base = [n, TIERS[tierOf(n)].label, t.name.trim(), t.status === 'sold' ? 'Sold' : 'Available', t.price, t.note.trim()];
     const filled = t.guests.map((g, i) => [i + 1, g.trim()]).filter(x => x[1]);
     if (!filled.length) rows.push(base.concat(['', '']));
     filled.forEach(x => rows.push(base.concat(x)));

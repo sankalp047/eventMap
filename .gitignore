@@ -5,3 +5,4 @@ node_modules/
 fill-bookings.js
 fill-comps.js
 fill-all.js
+fill-*.js
