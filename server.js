@@ -84,7 +84,7 @@ ${failed ? '<p class="bad">That code did not work. Check it and try again.</p>' 
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x'), p = url.pathname;
-    if (p === '/healthz') return send(res, 200, 'ok search');
+    if (p === '/healthz') return send(res, 200, 'ok info');
 
     if (p === '/login' && req.method === 'POST') {
       const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();

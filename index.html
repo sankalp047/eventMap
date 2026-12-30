@@ -96,6 +96,13 @@ body.full .side.idle{display:none}
 .side h3{font:600 12px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
 .side-top{display:flex;align-items:center;gap:8px}
 .side-top .grow{flex:1}
+#info{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;min-width:0}
+#info p{margin:0;overflow-wrap:anywhere}
+#info .meta{color:var(--muted);font-size:13px}
+#info ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+#info li{display:flex;gap:10px;justify-content:space-between;align-items:baseline}
+#info li b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+#info li span{color:var(--muted);font-size:13px;white-space:nowrap}
 .pill{font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 9px;border:1px solid var(--line)}
 .icon{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:transparent;font-weight:600}
 .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
@@ -194,6 +201,7 @@ fieldset:disabled{opacity:.55}
           <button class="icon" id="nextT" aria-label="Next table">›</button>
           <button class="icon" id="closeT" aria-label="Close table">×</button>
         </div>
+        <div id="info" aria-live="polite"></div>
         <fieldset id="fields" disabled>
           <div class="field"><label for="tName">Table name</label><input type="text" id="tName" maxlength="40" placeholder="e.g. Sharma family"></div>
           <div class="field"><label for="tNote">Contact / payment note</label><input type="text" id="tNote" maxlength="200" placeholder="e.g. Zelle, email or phone"></div>
@@ -503,6 +511,12 @@ function fillPanel(force) {
   $('stAvail').setAttribute('aria-pressed', String(t.status === 'available'));
   markSw($('tSw'), t.color);
   $('gHead').textContent = `Guests · ${seated(sel)} of ${SEATS}`;
+  const groups = {}, open = SEATS - seated(sel);
+  t.guests.forEach((g, i) => { if (g.trim()) { const key = g.trim().replace(/ \d+$/, ''); (groups[key] = groups[key] || []).push(i + 1); } });
+  $('info').innerHTML = `<p><b>${esc(t.name.trim() || 'No name yet')}</b></p>` +
+    `<p class="meta">${t.status === 'sold' ? 'Sold' : 'Available'} · ${seated(sel)} of ${SEATS} seated${open && seated(sel) ? ' · ' + open + ' open' : ''}</p>` +
+    (t.note.trim() ? `<p class="meta">${esc(t.note.trim())}</p>` : '') +
+    (Object.keys(groups).length ? '<ul>' + Object.keys(groups).map(g => `<li><b>${esc(g)}</b><span>${groups[g].length} ${groups[g].length > 1 ? 'seats' : 'seat'} · ${groups[g].join(', ')}</span></li>`).join('') + '</ul>' : '<p class="meta">No guests added.</p>');
 }
 function changed(n) { renderAll(); if (n === sel) fillPanel(false); scheduleSave(n); }
 function select(n) { sel = n; fillPanel(true); renderMap(); }
@@ -593,7 +607,7 @@ function act(g) {
   if (!$('paintBar').hidden && paint !== null) {
     if (!ready || readOnly) return toast('The map is not ready for changes yet.');
     T[n].color = paint; changed(n);
-  } else select(n);
+  } else { select(n); if (!isFull && matchMedia('(max-width:980px)').matches) $('side').scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
 }
 map.addEventListener('click', e => { const g = e.target.closest('.tbl'); if (g && !moved) act(g); });
 map.addEventListener('keydown', e => { const g = e.target.closest('.tbl'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(g); } });
