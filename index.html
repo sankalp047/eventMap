@@ -91,7 +91,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 /* map + panel */
 .main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:12px}
-.stage{position:relative;min-height:0;min-width:0;background:var(--floor);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+.stage{position:relative;min-height:0;min-width:0;background:#FFFFFF;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
 #map{position:absolute;inset:0;display:block;width:100%;height:100%;user-select:none;-webkit-user-select:none;touch-action:none}
 #map.zoomed{cursor:grab}
 #map.panning{cursor:grabbing}
@@ -546,7 +546,7 @@ function tableSVG(n, live) {
   return s;
 }
 function mapInner(live) {
-  P = live ? screenColors() : PRINT;
+  P = PRINT;   // the floor plan is always drawn on white, in light and dark mode
   let s = `<g font-family="Helvetica Neue, Helvetica, Arial, sans-serif">` +
     `<rect x="40" y="40" width="1120" height="560" rx="${live ? 10 : 0}" fill="${P.floor}" stroke="${P.ink}" stroke-width="1.5"/>` +
     `<text x="72" y="74" font-size="12" font-weight="700" fill="${P.ok}">LOAD IN</text>` +
